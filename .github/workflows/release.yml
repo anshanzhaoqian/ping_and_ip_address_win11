@@ -1,0 +1,85 @@
+name: Release
+
+# Build the Windows desktop exe and publish it as a GitHub Release.
+# Trigger: push a version tag (e.g. git tag v1.0.0 && git push origin v1.0.0)
+#      or: run this workflow manually from the Actions tab.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write   # required for creating the release and uploading assets
+
+jobs:
+  release:
+    name: Build and publish Windows exe
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true   # download xdb files if the repo uses Git LFS
+
+      # Works whether the sources sit at the repo root or in ip_lookup_cpp/.
+      - name: Locate source directory
+        id: src
+        shell: pwsh
+        run: |
+          if (Test-Path -Path "ip_lookup.cpp") {
+            "dir=." >> $env:GITHUB_OUTPUT
+          } elseif (Test-Path -Path "ip_lookup_cpp/ip_lookup.cpp") {
+            "dir=ip_lookup_cpp" >> $env:GITHUB_OUTPUT
+          } else {
+            throw "Cannot find ip_lookup.cpp (checked repo root and ip_lookup_cpp/)."
+          }
+
+      - name: Verify embedded databases
+        shell: pwsh
+        working-directory: ${{ steps.src.outputs.dir }}
+        run: |
+          foreach ($f in @("ip2region_v4.xdb", "ip2region_v6.xdb")) {
+            if (-not (Test-Path -Path $f)) {
+              throw "$f is missing - commit both xdb files before releasing."
+            }
+          }
+
+      # Provides cl.exe / rc.exe / link.exe with INCLUDE, LIB and PATH set.
+      - name: Set up MSVC x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Compile resources and sources
+        shell: cmd
+        working-directory: ${{ steps.src.outputs.dir }}
+        run: |
+          rc /nologo /fo resources.res resources.rc
+          if errorlevel 1 exit /b 1
+          cl /nologo /c /MT /W3 /EHsc /std:c++17 /utf-8 /D_WIN32_WINNT=0x0601 /DUNICODE /D_UNICODE ip_lookup.cpp
+          if errorlevel 1 exit /b 1
+          link /nologo /SUBSYSTEM:WINDOWS /OUT:ip_lookup.exe ip_lookup.obj resources.res kernel32.lib user32.lib gdi32.lib ws2_32.lib
+          if errorlevel 1 exit /b 1
+
+      - name: Package executable
+        id: package
+        shell: pwsh
+        working-directory: ${{ steps.src.outputs.dir }}
+        run: |
+          $version = "${{ github.ref_name }}"
+          if (-not $version -or $version -eq "main" -or $version -eq "master") {
+            $version = "manual-$(Get-Date -Format yyyyMMdd-HHmmss)"
+          }
+          $zip = "ip_lookup_$version.zip"
+          Compress-Archive -Force -Path ip_lookup.exe -DestinationPath $zip
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.src.outputs.dir }}/${{ steps.package.outputs.zip }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
