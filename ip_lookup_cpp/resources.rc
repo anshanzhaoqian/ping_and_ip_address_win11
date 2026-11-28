@@ -1,0 +1,23 @@
+// resources.rc -- dialog layout + embedded ip2region databases
+#include <windows.h>
+#include "resource.h"
+
+// All visible strings are set at runtime from the UTF-8 C++ source,
+// so this script stays pure ASCII and is codepage-independent.
+
+IDD_MAIN DIALOGEX 0, 0, 400, 320
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "IP Lookup"
+FONT 9, "Microsoft YaHei", 0, 0, 0x0
+BEGIN
+    LTEXT           "Host:", IDC_LABEL_INPUT, 12, 12, 370, 14
+    EDITTEXT        IDC_INPUT, 12, 32, 290, 14, ES_AUTOHSCROLL
+    PUSHBUTTON      "Start", IDC_START, 308, 32, 38, 14
+    PUSHBUTTON      "Reset", IDC_RESET, 352, 32, 38, 14
+    LTEXT           "Output:", IDC_LABEL_OUTPUT, 12, 58, 200, 14
+    EDITTEXT        IDC_OUTPUT, 12, 78, 376, 228, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL | WS_VSCROLL | WS_HSCROLL | ES_NOHIDESEL
+END
+
+// Embed the two xdb databases into the executable.
+IDR_XDB_V4  RCDATA  "ip2region_v4.xdb"
+IDR_XDB_V6  RCDATA  "ip2region_v6.xdb"
